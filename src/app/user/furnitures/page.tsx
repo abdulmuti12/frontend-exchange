@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { apiFor, extractErrorMessage, fieldErrors } from "@/lib/api";
-import { firstImageFromSource, FURNITURE_STATUS_META } from "@/lib/utils";
+import { firstImageFromSource, FURNITURE_STATUS_META, resolveImage } from "@/lib/utils";
 import type { Brand, Category, Furniture } from "@/lib/types";
 import { Spinner, EmptyState, useConfirm } from "@/components/ui/Misc";
 import { Stamp } from "@/components/ui/Stamp";
@@ -24,7 +24,7 @@ interface FormState {
   brandMode: Mode;
   brand_id: string;
   brand_text: string;
-  images: { name: string; preview: string; file: File | null }[];
+  images: { name: string; preview: string; file: File | null; existingImageId?: string }[];
 }
 
 const emptyForm: FormState = {
@@ -75,7 +75,10 @@ export default function FurnituresPage() {
 
   function openEdit(f: Furniture) {
     setEditing(f);
-    const imageSources = (f.images && f.images.length > 0 ? f.images : [f.image1, f.image2, f.image3, f.image4, f.image5, f.image6].filter(Boolean)) as Array<string | { id: string; image_url: string; sort_order?: number }>;
+    const existing: Array<{ id: string; image_url: string }> = (f.images && f.images.length > 0
+      ? f.images
+      : [f.image1, f.image2, f.image3, f.image4, f.image5, f.image6].filter(Boolean).map((url, i) => ({ id: String(i), image_url: url as string }))
+    ) as Array<{ id: string; image_url: string }>;
     setForm({
       name: f.name,
       description: f.description ?? "",
@@ -85,10 +88,12 @@ export default function FurnituresPage() {
       brandMode: f.brand_id ? "brand" : "category",
       brand_id: f.brand_id ?? "",
       brand_text: f.brand_text ?? "",
-      images: imageSources.map((img) => {
-        const url = typeof img === "string" ? img : img.image_url;
-        return { name: url, preview: url, file: null };
-      }),
+      images: existing.map((img) => ({
+        name: img.image_url,
+        preview: resolveImage(img.image_url) ?? img.image_url,
+        file: null,
+        existingImageId: img.id,
+      })),
     });
     setErrors({});
     setModalOpen(true);
@@ -102,59 +107,53 @@ export default function FurnituresPage() {
     const isEditing = Boolean(editing);
 
     try {
-      if (hasFiles || isEditing) {
-        const fd = new FormData();
-        fd.append("name", form.name);
-        if (form.description) fd.append("description", form.description);
-        if (form.categoryMode === "category" && form.category_id) fd.append("category_id", form.category_id);
-        else if (form.category_text) fd.append("category_text", form.category_text);
-        if (form.brandMode === "brand" && form.brand_id) fd.append("brand_id", form.brand_id);
-        else if (form.brand_text) fd.append("brand_text", form.brand_text);
+      const basePayload: Record<string, unknown> = { name: form.name };
+      if (form.description) basePayload.description = form.description;
+      if (form.categoryMode === "category" && form.category_id) basePayload.category_id = form.category_id;
+      else if (form.category_text) basePayload.category_text = form.category_text;
+      if (form.brandMode === "brand" && form.brand_id) basePayload.brand_id = form.brand_id;
+      else if (form.brand_text) basePayload.brand_text = form.brand_text;
 
-        // Track which existing images were removed (only for update)
-        if (editing) {
-          const existingImages: Array<string | { id: string; image_url: string }> = editing.images ?? [];
-          const currentUrls = form.images.map((img) => img.preview);
-          const removed = existingImages
-            .filter((img) => {
-              const url = typeof img === "string" ? img : img.image_url;
-              return !currentUrls.includes(url);
-            })
-            .map((img) => typeof img === "string" ? "" : img.id)
-            .filter((id): id is string => Boolean(id));
-          if (removed.length > 0) {
-            fd.append("remove_images", JSON.stringify(removed));
-          }
+      if (isEditing) {
+        // Determine which existing images were removed from the form
+        const currentIds = form.images
+          .map((img) => img.existingImageId)
+          .filter((id): id is string => Boolean(id));
+        const existingIds = (editing!.images ?? [])
+          .map((img) => (typeof img === "string" ? "" : img.id))
+          .filter((id): id is string => Boolean(id));
+        const removed = existingIds.filter((id) => !currentIds.includes(id));
+        if (removed.length > 0) {
+          basePayload.remove_images = JSON.stringify(removed);
         }
 
-        form.images.forEach((img) => {
-          if (img.file) {
-            fd.append("images[]", img.file, img.file.name);
-          }
-        });
+        // 1. Update text fields + remove images (JSON)
+        await apiFor("user").put(`/user/furnitures/${editing!.id}/json`, basePayload);
 
-        const editId = editing?.id;
-        if (editId) {
-          await apiFor("user").put(`/user/furnitures/${editId}`, fd);
-        } else {
-          await apiFor("user").post("/user/furnitures", fd);
+        // 2. Upload new images one by one (POST each)
+        for (const img of form.images) {
+          if (img.file) {
+            const fd = new FormData();
+            fd.append("image", img.file, img.file.name);
+            await apiFor("user").post(`/user/furnitures/${editing!.id}/images`, fd);
+          }
         }
       } else {
-        const payload: Record<string, unknown> = {
-          name: form.name,
-          description: form.description || undefined,
-          images: form.images.map((img) => img.preview),
-        };
-        if (form.categoryMode === "category" && form.category_id) payload.category_id = form.category_id;
-        else payload.category_text = form.category_text;
-        if (form.brandMode === "brand" && form.brand_id) payload.brand_id = form.brand_id;
-        else payload.brand_text = form.brand_text;
-
-        const editId = editing?.id;
-        if (editId) {
-          await apiFor("user").put(`/user/furnitures/${editId}`, payload);
+        // Create: POST with files
+        if (hasFiles) {
+          const fd = new FormData();
+          fd.append("name", form.name);
+          if (form.description) fd.append("description", form.description);
+          if (form.categoryMode === "category" && form.category_id) fd.append("category_id", form.category_id);
+          else if (form.category_text) fd.append("category_text", form.category_text);
+          if (form.brandMode === "brand" && form.brand_id) fd.append("brand_id", form.brand_id);
+          else if (form.brand_text) fd.append("brand_text", form.brand_text);
+          form.images.forEach((img) => {
+            if (img.file) fd.append("images[]", img.file, img.file.name);
+          });
+          await apiFor("user").post("/user/furnitures", fd);
         } else {
-          await apiFor("user").post("/user/furnitures", payload);
+          await apiFor("user").post("/user/furnitures", basePayload);
         }
       }
 
@@ -186,11 +185,11 @@ export default function FurnituresPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-teak">Your items</p>
-          <h1 className="text-2xl text-ink sm:text-3xl">My furniture</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">Manage furniture you can offer for swap.</p>
+          <h1 className="text-base text-ink">My furniture</h1>
+          <p className="mt-1 max-w-2xl text-sm text-ink-soft">Manage furniture you can offer for swap.</p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="size-4" />
+        <Button size="sm" onClick={openCreate}>
+          <Plus className="size-3.5" />
           Add furniture
         </Button>
       </div>

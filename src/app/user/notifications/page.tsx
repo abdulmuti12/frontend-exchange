@@ -38,7 +38,7 @@ export default function NotificationsPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-teak">Inbox</p>
-          <h1 className="text-2xl text-ink sm:text-3xl">Notifications</h1>
+          <h1 className="text-base text-ink">Notifications</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">Transaction status updates.</p>
         </div>
       </div>

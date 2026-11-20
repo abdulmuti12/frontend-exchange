@@ -36,7 +36,7 @@ export default function UserTransactionsPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-teak">Riwayat</p>
-          <h1 className="text-2xl text-ink sm:text-3xl">My transactions</h1>
+          <h1 className="text-base text-ink">My transactions</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">Track your swap request status, from waiting to approved.</p>
         </div>
       </div>

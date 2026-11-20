@@ -8,6 +8,7 @@ interface UploadedImage {
   name: string;
   preview: string;
   file: File | null;
+  existingImageId?: string;
 }
 
 export function FileUploadField({

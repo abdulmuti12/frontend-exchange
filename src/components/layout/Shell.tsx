@@ -6,6 +6,7 @@ import { ReactNode, useState } from "react";
 import { LogOut, Menu, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TLASidebarLogo } from "./TLASidebarLogo";
 
 export interface NavItem {
   href: string;
@@ -38,8 +39,6 @@ export function Shell({
       {/* Mobile top bar */}
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-surface px-4 py-3 lg:hidden">
         <Link href={role === "Admin" ? "/systemAdmin" : "/user"} className="flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {/* <img src="/icons/tradein.svg" alt="TradeIN" className="size-5" /> */}
           <span className="font-body text-lg">TradeIN</span>
         </Link>
         <button onClick={() => setOpen(true)} aria-label="Open menu" className="p-1.5 text-ink">
@@ -55,15 +54,10 @@ export function Shell({
             open ? "translate-x-0" : "-translate-x-full"
           )}
         >
-          <div className="px-4 py-4">
+          <div className="px-4 py-4 mt-4">
             <div className="flex items-center justify-between">
               <Link href={role === "Admin" ? "/systemAdmin" : "/user"} className="flex flex-col items-center gap-1 text-center">
-                <p className="font-body text-[13px] uppercase tracking-[0.22em] text-brass">The Luxury Asia</p>
-                <span className="text-[10px] uppercase tracking-[0.4em] text-brass">Living</span>
-                {/* <p className="mt-5 text-xl leading-none text-ink">TradeIN</p>
-                <p className="mt-1 font-mono text-[10px] uppercase tracking-widest text-ink-soft">
-                  {role}
-                </p> */}
+                <TLASidebarLogo />
               </Link>
             </div>
             <button onClick={() => setOpen(false)} aria-label="Tutup menu" className="p-1 text-surface/70 lg:hidden">
